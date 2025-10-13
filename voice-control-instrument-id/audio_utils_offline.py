@@ -4,6 +4,7 @@ import sys
 import tempfile
 import subprocess
 import re
+from typing import Optional
 
 import speech_recognition as sr
 import pyttsx3
@@ -13,7 +14,8 @@ import soundfile as sf
 # ─── CONFIG ────────────────────────────────────────────────────────────────────
 HERE        = os.path.dirname(__file__)
 MODEL_FILE  = os.path.join(HERE, "whisper.cpp", "models", "ggml-small.en.bin")
-CLI_BINARY  = os.path.join(HERE, "whisper.cpp", "build", "bin", "whisper-cli")
+CLI_BINARY  = os.path.join(HERE, "whisper.cpp", "build", "bin", "Release", "whisper-cli.exe") # WINDOWS
+#CLI_BINARY  = os.path.join(HERE, "whisper.cpp", "build", "bin", "whisper-cli") # MAC
 
 # all the ways someone might say “astra”
 WAKE_WORDS = [
@@ -75,9 +77,16 @@ def speak(text: str):
     tts.say(text)
     tts.runAndWait()
 
-# ─── MIC SETUP ─────────────────────────────────────────────────────────────────
+# ─── WINDOWS MIC SETUP ─────────────────────────────────────────────────────────────────
 recognizer = sr.Recognizer()
-mic = sr.Microphone(device_index=sr.Microphone.list_microphone_names().index("Microphone (USBAudio1.0)"))  # Adjust this index based on your system
+# get USB microphone
+try:
+    micIndex = sr.Microphone.list_microphone_names().index('Microphone (USBAudio1.0)')
+    print("Microphone (USBAudio1.0): " + str(micIndex))
+    mic = sr.Microphone(device_index=micIndex)
+except ValueError:
+    print("USB mic not found, using default (index 0)")
+    mic = sr.Microphone()
 
 # ─── MAC MIC SETUP ────────────────────────────────────────────────────────────────
 '''
@@ -123,7 +132,7 @@ def strip_timestamps(s: str) -> str:
     return re.sub(r"^\s*\[\d\d:\d\d:\d\d\.\d+\s*-->\s*\d\d:\d\d:\d\d\.\d+\]\s*", "", s)
 
 # ─── map any alias back to its canonical instrument ────────────────────────────
-def identify_instrument(cmd: str) -> str|None:
+def identify_instrument(cmd: str) -> Optional[str]:
     lo = cmd.lower()
     for inst, alts in ALT_NAMES.items():
         for alias in ( [inst] + alts ):
@@ -287,7 +296,7 @@ def listen_and_transcribe_live():
         if any(phr in lo for phr in SLEEP_WORDS):
             speak("Going to sleep.")
             print("💤 Exiting.")
-            return
+            return True
 
         # 5) wake-word?
         wake = next((w for w in WAKE_WORDS if w in lo), None)
@@ -302,8 +311,10 @@ def listen_and_transcribe_live():
             inst = identify_instrument(cmd_clean)
             if inst:
                 speak(f"Getting {inst}")
+                return True, inst
             else:
                 speak(cmd_clean)
+                return False
             continue
 
         # 7) else prompt for a second utterance
@@ -333,8 +344,10 @@ def listen_and_transcribe_live():
         inst2 = identify_instrument(cmd2)
         if inst2:
             speak(f"Getting {inst2}")
+            return True, inst
         else:
             speak(cmd2)
+            return False
 
 
 # ─── ENTRY POINT ────────────────────────────────────────────────────────────────

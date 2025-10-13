@@ -1,0 +1,11 @@
+train: train/images
+val: valid/images
+test: test/images
+
+names: 
+  0: Adson Dressing Forceps
+  1: Babcock Tissue Forceps
+  2: Halsted Mosquito Forceps
+  3: Mayo Hegar Needle Holder
+  4: Operating Scissors
+  5: Scalpel Handle 3
